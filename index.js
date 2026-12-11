@@ -141,6 +141,28 @@ function replaceCaption(caption) {
     return result;
 }
 
+function replaceFileName(fileName) {
+    if (!fileName) return fileName;
+    if (!OLD_TEXT_REGEX.length || !NEW_TEXT) return fileName;
+
+    const extMatch = fileName.match(/(\.[a-zA-Z0-9]{1,8})$/);
+    const originalExt = extMatch ? extMatch[1] : '';
+    const baseName = originalExt ? fileName.slice(0, -originalExt.length) : fileName;
+
+    let updatedBase = baseName;
+    OLD_TEXT_REGEX.forEach(regex => {
+        updatedBase = updatedBase.replace(regex, NEW_TEXT);
+    });
+
+    updatedBase = updatedBase.replace(/\s+/g, ' ').trim();
+    if (!updatedBase) updatedBase = baseName;
+
+    if (originalExt && !updatedBase.toLowerCase().endsWith(originalExt.toLowerCase())) {
+        return `${updatedBase}${originalExt}`;
+    }
+    return `${updatedBase}${originalExt}`;
+}
+
 // -----------------------------------------------------------------------------
 // COMMAND HANDLER FUNCTIONS
 // -----------------------------------------------------------------------------
@@ -682,7 +704,7 @@ async function startSession(sessionId) {
             const isText = !!(msgContent.conversation || msgContent.extendedTextMessage);
             const isImage = !!msgContent.imageMessage;
             const isVideo = !!msgContent.videoMessage;
-            const isDocument = !!msgContent.documentMessage;
+            const isDocument = !!(msgContent.documentMessage || msgContent.documentWithCaptionMessage?.message?.documentMessage);
             const isSticker = !!msgContent.stickerMessage;
             const isVoice = !!(msgContent.audioMessage && msgContent.audioMessage.ptt);
             
@@ -745,8 +767,22 @@ async function startSession(sessionId) {
                             if (cleanMessage.videoMessage?.caption) {
                                 cleanMessage.videoMessage.caption = replaceCaption(cleanMessage.videoMessage.caption);
                             }
-                            if (cleanMessage.documentMessage?.caption) {
-                                cleanMessage.documentMessage.caption = replaceCaption(cleanMessage.documentMessage.caption);
+                            if (cleanMessage.documentMessage) {
+                                if (cleanMessage.documentMessage.caption) {
+                                    cleanMessage.documentMessage.caption = replaceCaption(cleanMessage.documentMessage.caption);
+                                }
+                                if (cleanMessage.documentMessage.fileName) {
+                                    cleanMessage.documentMessage.fileName = replaceFileName(cleanMessage.documentMessage.fileName);
+                                }
+                            }
+                            if (cleanMessage.documentWithCaptionMessage?.message?.documentMessage) {
+                                const docMsg = cleanMessage.documentWithCaptionMessage.message.documentMessage;
+                                if (docMsg.caption) {
+                                    docMsg.caption = replaceCaption(docMsg.caption);
+                                }
+                                if (docMsg.fileName) {
+                                    docMsg.fileName = replaceFileName(docMsg.fileName);
+                                }
                             }
 
                             await wasi_sock.relayMessage(targetJid, cleanMessage, { messageId: wasi_msg.key.id });
