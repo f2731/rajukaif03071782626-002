@@ -82,6 +82,18 @@ const OLD_TEXT_REGEX = process.env.OLD_TEXT_REGEX
       }).filter(regex => regex !== null)
     : [];
 
+const REMOVE_TEXT_REGEX = process.env.REMOVE_TEXT_REGEX
+    ? process.env.REMOVE_TEXT_REGEX.split('||').map(pattern => {
+        try {
+            const cleanPattern = pattern.trim();
+            return cleanPattern ? new RegExp(cleanPattern, 'gu') : null;
+        } catch (e) {
+            console.error(`Invalid remove regex pattern: ${pattern}`, e);
+            return null;
+        }
+      }).filter(regex => regex !== null)
+    : [];
+
 const NEW_TEXT = process.env.NEW_TEXT
     ? process.env.NEW_TEXT
     : '';
@@ -132,12 +144,27 @@ function cleanNewsletterText(text) {
 
 function replaceCaption(caption) {
     if (!caption) return caption;
-    if (!OLD_TEXT_REGEX.length || !NEW_TEXT) return caption;
-    
     let result = caption;
-    OLD_TEXT_REGEX.forEach(regex => {
-        result = result.replace(regex, NEW_TEXT);
-    });
+
+    if (OLD_TEXT_REGEX.length && NEW_TEXT) {
+        OLD_TEXT_REGEX.forEach(regex => {
+            regex.lastIndex = 0;
+            result = result.replace(regex, NEW_TEXT);
+        });
+    }
+
+    if (REMOVE_TEXT_REGEX.length) {
+        REMOVE_TEXT_REGEX.forEach(regex => {
+            regex.lastIndex = 0;
+            result = result.replace(regex, '');
+        });
+    }
+
+    result = result
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
     return result;
 }
 
@@ -151,6 +178,7 @@ function replaceFileName(fileName) {
 
     let updatedBase = baseName;
     OLD_TEXT_REGEX.forEach(regex => {
+        regex.lastIndex = 0;
         updatedBase = updatedBase.replace(regex, NEW_TEXT);
     });
 
